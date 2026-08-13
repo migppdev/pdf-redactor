@@ -1,0 +1,620 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+
+    <title>Redact PDF</title>
+    <style>
+      :root {
+        --bg: #1c1d1b;
+        --panel: #242522;
+        --panel2: #2c2d29;
+        --ink: #efe38;
+        --paper: #f2efe6;
+        --line: #3a3b37;
+        --red: #c0392b;
+        --redlight: #e07a6f;
+        --accent: #e0d8c3;
+        --muted: #9a988e;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--paper);
+        font-family: "Courier New", ui-monospace, monospace;
+        min-height: 100vh;
+      }
+      .wrap {
+        max-width: 960px;
+        margin: 0 auto;
+        padding: 24px 20px 60px;
+      }
+      header {
+        border-bottom: 2px solid var(--line);
+        padding-bottom: 16px;
+        margin-bottom: 20px;
+      }
+      header h1 {
+        font-size: 22px;
+        letter-spacing: 2px;
+        text-transform: uppercase;
+        margin: 0 0 6px;
+        color: var(--paper);
+      }
+      header h1 .stamp {
+        display: inline-block;
+        background: var(--red);
+        color: #fff;
+        font-size: 12px;
+        letter-spacing: 1px;
+        padding: 2px 8px;
+        margin-left: 10px;
+        transform: rotate(-2deg);
+        border-radius: 2px;
+        vertical-align: middle;
+      }
+      header p {
+        color: var(--muted);
+        font-size: 13px;
+        margin: 0;
+        line-height: 1.6;
+      }
+      .panel {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 4px;
+        padding: 16px;
+        margin-bottom: 18px;
+      }
+      .drop {
+        border: 2px dashed var(--line);
+        border-radius: 4px;
+        padding: 36px 16px;
+        text-align: center;
+        cursor: pointer;
+        transition: border-color 0.15s;
+      }
+      .drop:hover,
+      .drop.drag {
+        border-color: var(--redlight);
+      }
+      .drop p {
+        margin: 6px 0;
+        color: var(--muted);
+        font-size: 13px;
+      }
+      .drop .big {
+        color: var(--paper);
+        font-size: 15px;
+      }
+      input[type="file"] {
+        display: none;
+      }
+      .toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+        margin-bottom: 14px;
+      }
+      button {
+        font-family: inherit;
+        font-size: 12px;
+        letter-spacing: 0.5px;
+        text-transform: uppercase;
+        background: var(--panel2);
+        color: var(--paper);
+        border: 1px solid var(--line);
+        border-radius: 3px;
+        padding: 8px 12px;
+        cursor: pointer;
+      }
+      button:hover {
+        border-color: var(--redlight);
+      }
+      button:disabled {
+        opacity: 0.4;
+        cursor: not-allowed;
+      }
+      button.primary {
+        background: var(--red);
+        border-color: var(--red);
+        color: #fff;
+      }
+      button.primary:hover {
+        background: #a53225;
+      }
+      .spacer {
+        flex: 1;
+      }
+      .hint {
+        font-size: 11px;
+        color: var(--muted);
+        letter-spacing: 0.3px;
+      }
+      #status {
+        font-size: 12px;
+        color: var(--redlight);
+        min-height: 16px;
+      }
+      .pages {
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+      }
+      .page-box {
+        background: var(--panel2);
+        border: 1px solid var(--line);
+        border-radius: 4px;
+        padding: 12px;
+      }
+      .page-label {
+        font-size: 11px;
+        color: var(--muted);
+        letter-spacing: 1px;
+        text-transform: uppercase;
+        margin-bottom: 8px;
+        display: flex;
+        justify-content: space-between;
+      }
+      .canvas-wrap {
+        position: relative;
+        display: inline-block;
+        background: #fff;
+        line-height: 0;
+      }
+      .canvas-wrap canvas {
+        display: block;
+      }
+      .canvas-wrap canvas.overlay {
+        position: absolute;
+        top: 0;
+        left: 0;
+        cursor: crosshair;
+      }
+      footer {
+        margin-top: 30px;
+        text-align: center;
+        color: var(--muted);
+        font-size: 11px;
+        line-height: 1.7;
+      }
+      .progress {
+        width: 100%;
+        height: 6px;
+        background: var(--panel2);
+        border: 1px solid var(--line);
+        border-radius: 3px;
+        overflow: hidden;
+        margin-top: 10px;
+        display: none;
+      }
+      .progress-bar {
+        height: 100%;
+        background: var(--red);
+        width: 0%;
+        transition: width 0.2s;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header>
+        <h1>Redact PDF<span class="stamp">Confidential</span></h1>
+        <p>
+          Upload your PDF, drag a black rectangle over each piece of data to
+          hide, and download a new copy. Everything happens in your browser: the
+          file is not uploaded to any server. The result turns each page into an
+          image, so hidden text is truly gone — it cannot be copied, selected,
+          or recovered by removing the box.
+        </p>
+      </header>
+
+      <div class="panel" id="dropPanel">
+        <div class="drop" id="drop">
+          <p class="big">Click or drag your PDF here</p>
+          <p>Nothing is sent outside of this browser</p>
+          <input type="file" id="fileInput" accept="application/pdf" />
+        </div>
+      </div>
+
+      <div id="workArea" style="display: none">
+        <div class="panel">
+          <div class="toolbar">
+            <button id="btnClearPage">Clear boxes on this page</button>
+            <button id="btnClearAll">Clear all boxes</button>
+            <button id="btnForget">Remove document</button>
+            <span class="spacer"></span>
+            <span class="hint" id="boxCount">0 areas marked</span>
+            <button class="primary" id="btnExport" disabled>
+              Download redacted PDF
+            </button>
+          </div>
+          <div class="progress" id="progressWrap">
+            <div class="progress-bar" id="progressBar"></div>
+          </div>
+          <div id="status"></div>
+        </div>
+
+        <div class="pages" id="pages"></div>
+      </div>
+
+      <footer>
+        Tip: drag over text to create a black box. Click on an existing box to
+        delete it.
+      </footer>
+    </div>
+
+    <script src="./utils/pdf.min.js"></script>
+    <script src="./utils/jspdf.umd.min.js"></script>
+    <script>
+      pdfjsLib.GlobalWorkerOptions.workerSrc = "./utils/pdf.worker.min.js";
+
+      const dropPanel = document.getElementById("dropPanel");
+      const drop = document.getElementById("drop");
+      const fileInput = document.getElementById("fileInput");
+      const workArea = document.getElementById("workArea");
+      const pagesEl = document.getElementById("pages");
+      const statusEl = document.getElementById("status");
+      const boxCountEl = document.getElementById("boxCount");
+      const btnExport = document.getElementById("btnExport");
+      const btnClearPage = document.getElementById("btnClearPage");
+      const btnClearAll = document.getElementById("btnClearAll");
+      const progressWrap = document.getElementById("progressWrap");
+      const progressBar = document.getElementById("progressBar");
+
+      let pdfDoc = null;
+      let pageStates = [];
+      let activePageIndex = 0;
+      let originalFileName = "document";
+
+      drop.addEventListener("click", () => fileInput.click());
+      drop.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        drop.classList.add("drag");
+      });
+      drop.addEventListener("dragleave", () => drop.classList.remove("drag"));
+      drop.addEventListener("drop", (e) => {
+        e.preventDefault();
+        drop.classList.remove("drag");
+        if (e.dataTransfer.files && e.dataTransfer.files[0])
+          handleFile(e.dataTransfer.files[0]);
+      });
+      fileInput.addEventListener("change", (e) => {
+        if (e.target.files[0]) handleFile(e.target.files[0]);
+      });
+
+      function setStatus(msg) {
+        statusEl.textContent = msg || "";
+      }
+
+      function updateBoxCount() {
+        const total = pageStates.reduce((s, p) => s + p.boxes.length, 0);
+        boxCountEl.textContent =
+          total + (total === 1 ? " area marked" : " areas marked");
+        btnExport.disabled = pageStates.length === 0;
+      }
+
+      async function handleFile(file) {
+        if (file.type !== "application/pdf") {
+          setStatus("That file does not appear to be a PDF.");
+          return;
+        }
+        originalFileName = file.name.replace(/\.pdf$/i, "") || "document";
+        setStatus("Loading PDF...");
+        try {
+          const buf = await file.arrayBuffer();
+          pdfDoc = await pdfjsLib.getDocument({ data: buf }).promise;
+        } catch (err) {
+          console.error(err);
+          setStatus("Could not open the PDF. Try another file.");
+          return;
+        }
+        dropPanel.style.display = "none";
+        workArea.style.display = "block";
+        pagesEl.innerHTML = "";
+        pageStates = [];
+        setStatus("Rendering pages...");
+        const targetWidth = Math.min(760, window.innerWidth - 80);
+        for (let i = 1; i <= pdfDoc.numPages; i++) {
+          await renderPage(i, targetWidth);
+        }
+        setStatus("");
+        updateBoxCount();
+      }
+
+      async function renderPage(pageNum, targetWidth) {
+        const page = await pdfDoc.getPage(pageNum);
+        const viewport1 = page.getViewport({ scale: 1 });
+        const baseScale = targetWidth / viewport1.width;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+        const renderScale = baseScale * dpr;
+        const renderViewport = page.getViewport({ scale: renderScale });
+
+        const box = document.createElement("div");
+        box.className = "page-box";
+        const label = document.createElement("div");
+        label.className = "page-label";
+        label.innerHTML = `<span>Page ${pageNum} / ${pdfDoc.numPages}</span><span>drag to mark</span>`;
+        box.appendChild(label);
+
+        const canvasWrap = document.createElement("div");
+        canvasWrap.className = "canvas-wrap";
+        canvasWrap.style.width = targetWidth + "px";
+        canvasWrap.style.height =
+          Math.round((targetWidth * viewport1.height) / viewport1.width) + "px";
+
+        const canvas = document.createElement("canvas");
+        canvas.width = renderViewport.width;
+        canvas.height = renderViewport.height;
+        canvas.style.width = "100%";
+        canvas.style.height = "100%";
+
+        const overlay = document.createElement("canvas");
+        overlay.className = "overlay";
+        overlay.width = renderViewport.width;
+        overlay.height = renderViewport.height;
+        overlay.style.width = "100%";
+        overlay.style.height = "100%";
+
+        canvasWrap.appendChild(canvas);
+        canvasWrap.appendChild(overlay);
+        box.appendChild(canvasWrap);
+        pagesEl.appendChild(box);
+
+        const ctx = canvas.getContext("2d");
+        await page.render({ canvasContext: ctx, viewport: renderViewport })
+          .promise;
+
+        const state = {
+          pageNum,
+          overlay,
+          boxes: [],
+          dragging: false,
+          startFrac: null,
+        };
+        pageStates.push(state);
+
+        const octx = overlay.getContext("2d");
+
+        function redrawOverlay(previewRect) {
+          octx.clearRect(0, 0, overlay.width, overlay.height);
+          octx.fillStyle = "#000";
+          state.boxes.forEach((b) => {
+            octx.fillRect(
+              b.x0 * overlay.width,
+              b.y0 * overlay.height,
+              (b.x1 - b.x0) * overlay.width,
+              (b.y1 - b.y0) * overlay.height,
+            );
+          });
+          if (previewRect) {
+            octx.fillStyle = "rgba(0,0,0,0.6)";
+            octx.fillRect(
+              previewRect.x,
+              previewRect.y,
+              previewRect.w,
+              previewRect.h,
+            );
+            octx.strokeStyle = "#c0392b";
+            octx.lineWidth = 2;
+            octx.strokeRect(
+              previewRect.x,
+              previewRect.y,
+              previewRect.w,
+              previewRect.h,
+            );
+          }
+        }
+
+        function fracFromEvent(clientX, clientY) {
+          const rect = overlay.getBoundingClientRect();
+          let x = (clientX - rect.left) / rect.width;
+          let y = (clientY - rect.top) / rect.height;
+          x = Math.max(0, Math.min(1, x));
+          y = Math.max(0, Math.min(1, y));
+          return { x, y };
+        }
+
+        function hitTest(fx, fy) {
+          for (let i = state.boxes.length - 1; i >= 0; i--) {
+            const b = state.boxes[i];
+            if (fx >= b.x0 && fx <= b.x1 && fy >= b.y0 && fy <= b.y1) return i;
+          }
+          return -1;
+        }
+
+        let downPoint = null;
+        let moved = false;
+
+        function onDown(clientX, clientY) {
+          activePageIndex = pageStates.indexOf(state);
+          downPoint = fracFromEvent(clientX, clientY);
+          moved = false;
+          state.dragging = true;
+        }
+
+        function onMove(clientX, clientY) {
+          if (!state.dragging || !downPoint) return;
+          const cur = fracFromEvent(clientX, clientY);
+          if (
+            Math.abs(cur.x - downPoint.x) > 0.003 ||
+            Math.abs(cur.y - downPoint.y) > 0.003
+          )
+            moved = true;
+          const x0 = Math.min(downPoint.x, cur.x) * overlay.width;
+          const y0 = Math.min(downPoint.y, cur.y) * overlay.height;
+          const x1 = Math.max(downPoint.x, cur.x) * overlay.width;
+          const y1 = Math.max(downPoint.y, cur.y) * overlay.height;
+          redrawOverlay({ x: x0, y: y0, w: x1 - x0, h: y1 - y0 });
+        }
+
+        function onUp(clientX, clientY) {
+          if (!state.dragging || !downPoint) return;
+          state.dragging = false;
+          const cur = fracFromEvent(clientX, clientY);
+          if (!moved) {
+            const hit = hitTest(cur.x, cur.y);
+            if (hit >= 0) {
+              state.boxes.splice(hit, 1);
+            }
+            redrawOverlay(null);
+            updateBoxCount();
+            downPoint = null;
+            return;
+          }
+          const x0 = Math.min(downPoint.x, cur.x);
+          const y0 = Math.min(downPoint.y, cur.y);
+          const x1 = Math.max(downPoint.x, cur.x);
+          const y1 = Math.max(downPoint.y, cur.y);
+          if (x1 - x0 > 0.003 && y1 - y0 > 0.003) {
+            state.boxes.push({ x0, y0, x1, y1 });
+          }
+          redrawOverlay(null);
+          updateBoxCount();
+          downPoint = null;
+        }
+
+        overlay.addEventListener("mousedown", (e) =>
+          onDown(e.clientX, e.clientY),
+        );
+        window.addEventListener("mousemove", (e) =>
+          onMove(e.clientX, e.clientY),
+        );
+        window.addEventListener("mouseup", (e) => onUp(e.clientX, e.clientY));
+
+        overlay.addEventListener(
+          "touchstart",
+          (e) => {
+            const t = e.touches[0];
+            onDown(t.clientX, t.clientY);
+            e.preventDefault();
+          },
+          { passive: false },
+        );
+        overlay.addEventListener(
+          "touchmove",
+          (e) => {
+            const t = e.touches[0];
+            onMove(t.clientX, t.clientY);
+            e.preventDefault();
+          },
+          { passive: false },
+        );
+        overlay.addEventListener(
+          "touchend",
+          (e) => {
+            const t = e.changedTouches[0];
+            onUp(t.clientX, t.clientY);
+            e.preventDefault();
+          },
+          { passive: false },
+        );
+
+        state.redraw = () => redrawOverlay(null);
+      }
+
+      btnClearPage.addEventListener("click", () => {
+        if (!pageStates.length) return;
+        const state = pageStates[activePageIndex] || pageStates[0];
+        state.boxes = [];
+        state.redraw();
+        updateBoxCount();
+      });
+
+      btnClearAll.addEventListener("click", () => {
+        pageStates.forEach((s) => {
+          s.boxes = [];
+          s.redraw();
+        });
+        updateBoxCount();
+      });
+
+      btnExport.addEventListener("click", exportPdf);
+
+      async function exportPdf() {
+        if (!pdfDoc) return;
+        btnExport.disabled = true;
+        progressWrap.style.display = "block";
+        progressBar.style.width = "0%";
+        setStatus("Generating redacted PDF, do not close this tab...");
+
+        const { jsPDF } = window.jspdf;
+        let doc = null;
+        const exportScale = 2.5;
+
+        for (let i = 0; i < pageStates.length; i++) {
+          const state = pageStates[i];
+          const page = await pdfDoc.getPage(state.pageNum);
+          const viewport = page.getViewport({ scale: exportScale });
+
+          const canvas = document.createElement("canvas");
+          canvas.width = viewport.width;
+          canvas.height = viewport.height;
+          const ctx = canvas.getContext("2d");
+          await page.render({ canvasContext: ctx, viewport }).promise;
+
+          ctx.fillStyle = "#000";
+          state.boxes.forEach((b) => {
+            ctx.fillRect(
+              b.x0 * canvas.width,
+              b.y0 * canvas.height,
+              (b.x1 - b.x0) * canvas.width,
+              (b.y1 - b.y0) * canvas.height,
+            );
+          });
+
+          const imgData = canvas.toDataURL("image/png");
+          const viewport1 = page.getViewport({ scale: 1 });
+          const w = viewport1.width;
+          const h = viewport1.height;
+          const orientation = w > h ? "l" : "p";
+
+          if (!doc) {
+            doc = new jsPDF({ unit: "pt", format: [w, h], orientation });
+          } else {
+            doc.addPage([w, h], orientation);
+          }
+          doc.addImage(imgData, "PNG", 0, 0, w, h);
+
+          progressBar.style.width =
+            Math.round(((i + 1) / pageStates.length) * 100) + "%";
+        }
+
+        const blob = doc.output("blob");
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = originalFileName + "_redacted.pdf";
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 5000);
+
+        progressWrap.style.display = "none";
+        btnExport.disabled = false;
+        setStatus("Done. Redacted PDF downloaded.");
+        pdfDoc = null;
+        pageStates = [];
+        pagesEl.innerHTML = "";
+      }
+      const btnForget = document.getElementById("btnForget");
+
+      btnForget.addEventListener("click", () => {
+        pdfDoc = null;
+        pageStates = [];
+        pagesEl.innerHTML = "";
+        fileInput.value = "";
+
+        workArea.style.display = "none";
+        dropPanel.style.display = "block";
+
+        setStatus("");
+        updateBoxCount();
+      });
+    </script>
+  </body>
+</html>
