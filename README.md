@@ -1,10 +1,17 @@
 # PDF Redactor
 
+[![Download latest release](https://img.shields.io/badge/Download-latest%20release-cf3d25?style=for-the-badge)](https://github.com/migppdev/pdf-redactor/releases/latest)
+[![Latest version](https://img.shields.io/github/v/release/migppdev/pdf-redactor?style=for-the-badge&label=Version)](https://github.com/migppdev/pdf-redactor/releases)
+
 Redact PDFs in your browser. The app creates a new, image-only PDF with opaque black rectangles baked into each page. The original stays unchanged.
+
+| Light mode | Dark mode |
+| --- | --- |
+| ![Open a local PDF or try the sample](docs/images/light.png) | ![Invoice with three details marked for redaction](docs/images/dark.png) |
 
 ## Start
 
-Download and extract the repository, then open `index.html` in a recent browser. Keep the scripts, styles, `assets/` and `utils/` together. There is no build step, sign-in or remote service. **Try a sample PDF** generates a fictional invoice on your device.
+Download the **pdf-redactor-vX.Y.Z.zip** asset from the [latest release](https://github.com/migppdev/pdf-redactor/releases/latest). Extract the entire ZIP and open `index.html` in a recent browser. Keep the scripts, styles, `assets/` and `utils/` together. There is no build step, sign-in or remote service. **Try a sample PDF** generates a fictional invoice on your device.
 
 If your browser restricts local scripts, serve the folder on your own machine and open [127.0.0.1:8000](http://127.0.0.1:8000).
 
@@ -51,6 +58,12 @@ npm install --prefix "$vendor" --no-save --ignore-scripts esbuild@0.28.2 pdfjs-d
 PATH="$vendor/node_modules/.bin:$PATH" node tools/vendor-pdfjs.mjs "$vendor/node_modules/pdfjs-dist"
 ```
 
+## Releases
+
+After testing the commit on `main`, push a new stable tag in the form `vMAJOR.MINOR.PATCH`. The [release workflow](.github/workflows/release.yml) packages the tagged files and publishes the offline ZIP and `SHA256SUMS.txt`. Add release notes in `docs/releases/vX.Y.Z.md` before tagging, or GitHub will generate them.
+
+To check the package locally on Linux, run `tools/package.sh v1.0.0` with the intended version. It reads committed files from `HEAD` and writes the two files to `dist/`. Verify the downloaded ZIP by saving both files together and running `sha256sum -c SHA256SUMS.txt` in their directory.
+
 ## License
 
-MIT
+[MIT](LICENSE)
